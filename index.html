@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SRCart - Online shopping</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script>
+/* ===== 1. PUT YOUR AEP DETAILS HERE ===== */
+const AEP={datastreamId:"",orgId:""}; // orgId looks like XXXX@AdobeOrg
+!function(n,o){o.forEach(function(o){n[o]||((n.__alloyNS=n.__alloyNS||[]).push(o),n[o]=function(){var u=arguments;return new Promise(function(i,l){n[o].q.push([i,l,u])})},n[o].q=[])})}(window,["alloy"]);
+</script>
+<script src="https://cdn1.adoberesources.net/alloy/2.26.0/alloy.min.js" async></script>
+<style>
+:root{--p:#3a1d7a;--y:#ffb81c;--bg:#f3f1f8;--t:#1d1533;--m:#6d6684}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Bricolage Grotesque',system-ui,sans-serif;background:var(--bg);color:var(--t)}
+a{color:inherit;text-decoration:none}
+header{position:sticky;top:0;z-index:5;background:var(--p);color:#fff;display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:12px 4%}
+.logo{font-size:26px;font-weight:800}
+header form{flex:1;min-width:200px}
+input,select{font:inherit;padding:11px 14px;border:1px solid #d5d0e3;border-radius:8px;width:100%}
+nav{display:flex;gap:16px;font-weight:600}
+.cats{display:flex;gap:8px;overflow-x:auto;background:#fff;padding:10px 4%}
+.cats a{white-space:nowrap;padding:6px 14px;border-radius:20px;background:var(--bg);font-weight:600}
+main{padding:22px 4%;min-height:70vh}
+.hero{background:var(--y);border-radius:20px;padding:48px 6%}
+.hero h1{font-size:clamp(32px,6vw,68px);line-height:1;font-weight:800;max-width:14ch;margin-bottom:18px}
+h2{margin:26px 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.card,.box{background:#fff;border-radius:14px;padding:12px}
+.pic{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#f7f6fa;border-radius:10px;margin-bottom:8px}
+.price{font-size:19px;font-weight:800}
+s,small{color:var(--m);font-size:13px}
+button,.btn{display:inline-block;font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 16px;background:var(--p);color:#fff;cursor:pointer}
+button.alt{background:var(--y);color:var(--t)}
+.card button{width:100%;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:start}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap}
+.stack{display:grid;gap:12px}
+.narrow{max-width:420px;margin:auto}
+#toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--t);color:#fff;padding:12px 20px;border-radius:8px;display:none;z-index:9}
+footer{background:var(--t);color:#fff;text-align:center;padding:24px}
+/* store look */
+main,.cats,header{padding-left:max(16px,calc((100% - 1200px)/2));padding-right:max(16px,calc((100% - 1200px)/2))}
+.hero{background:linear-gradient(110deg,var(--y),#ffd97a)}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(210px,45%),1fr))}
+.card{display:flex;flex-direction:column;justify-content:space-between;border:1px solid #e6e2f0;transition:.2s}
+.card:hover{transform:translateY(-4px);box-shadow:0 10px 24px #1d15331f}
+.card b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.off{display:inline-block;background:#e4f6e8;color:#14722f;font-size:13px;font-weight:800;border-radius:6px;padding:2px 8px;margin:4px 0}
+.two .pic{max-height:460px}
+</style>
+</head>
+<body>
+
+<header>
+<a class="logo" href="#home">SR<span style="color:var(--y)">Cart</span></a>
+<form onsubmit="event.preventDefault();go('search/'+encodeURIComponent(q.value))"><input id="q" placeholder="Search for products" aria-label="Search"></form>
+<nav><a href="#login" id="user">Login</a><a href="#wishlist">Wishlist</a><a href="#orders">Orders</a><a href="#cart">Cart (<span id="count">0</span>)</a></nav>
+</header>
+<div class="cats" id="cats"></div>
+<main id="app"></main>
+<footer>SRCart demo store. No real payments are taken.</footer>
+<div id="toast" role="status"></div>
+<script>
+/* ===== 2. CATALOG: real photos from the free DummyJSON API (USD converted to INR) ===== */
+let P=[],CATS=[];
+const nice=c=>c.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+const pic=(p,src=p.img)=>`<img class="pic" src="${src}" alt="${p.name}" loading="lazy">`;
+
+/* ===== 3. STATE ===== */
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let cart=load('cart',{}),wish=load('wish',[]),orders=load('orders',[]),user=load('user',null);
+const $=id=>document.getElementById(id),find=id=>P.find(p=>p.id===id),inr=n=>'₹'+n.toLocaleString('en-IN');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const toast=m=>{$('toast').textContent=m;$('toast').style.display='block';clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.display='none',1800)};
+const total=()=>Object.entries(cart).reduce((s,[id,n])=>s+find(id).price*n,0);
+
+/* ===== 4. AEP WEB SDK ===== */
+const live=AEP.datastreamId&&AEP.orgId;
+if(live)alloy('configure',{datastreamId:AEP.datastreamId,orgId:AEP.orgId,defaultConsent:'in',clickCollectionEnabled:true}).catch(console.error);
+window.adobeDataLayer=window.adobeDataLayer||[];
+function track(eventType,xdm={}){
+ const x={eventType,...xdm};
+ if(user)x.identityMap={Email:[{id:user.email,authenticatedState:'authenticated',primary:true}]};
+ adobeDataLayer.push({event:eventType,xdm:x});
+ console.log('[AEP]',eventType,x);
+ if(live)alloy('sendEvent',{xdm:x}).catch(console.error);
+}
+const items=list=>list.map(([id,quantity])=>{const p=find(id);return{SKU:id,name:p.name,quantity,priceTotal:p.price*quantity,currencyCode:'INR'}});
+const commerce=(type,key,list,extra={})=>track('commerce.'+type,{commerce:{[key]:{value:1},...extra},productListItems:items(list)});
+
+/* ===== 5. ACTIONS ===== */
+const go=h=>location.hash==='#'+h?render():location.hash=h;
+function add(id,go){cart[id]=(cart[id]||0)+1;sync();commerce('productListAdds','productListAdds',[[id,1]]);toast('Added to cart');if(go)location.hash='cart'}
+function qty(id,d){cart[id]+=d;if(cart[id]<1)delete cart[id];sync();commerce(d>0?'productListAdds':'productListRemovals',d>0?'productListAdds':'productListRemovals',[[id,1]]);render(false)}
+function like(id){const on=!wish.includes(id);wish=on?[...wish,id]:wish.filter(x=>x!==id);save('wish',wish);if(on)commerce('saveForLaters','saveForLaters',[[id,1]]);toast(on?'Saved to wishlist':'Removed from wishlist');render(false)}
+function sync(){save('cart',cart);$('count').textContent=Object.values(cart).reduce((a,b)=>a+b,0);$('user').textContent=user?'Hi, '+user.name:'Login'}
+function login(e){e.preventDefault();const f=e.target,email=f.email.value.trim().toLowerCase();user={email,name:email.split('@')[0]};save('user',user);sync();track('userAccount.login');go(Object.keys(cart).length?'checkout':'home')}
+function logout(){track('userAccount.logout');user=null;save('user',null);sync();render(false)}
+function order(e){e.preventDefault();const id='SRC'+Date.now(),list=Object.entries(cart),amt=total();
+ commerce('purchases','purchases',list,{order:{purchaseID:id,priceTotal:amt,currencyCode:'INR',payments:[{paymentType:e.target.pay.value,paymentAmount:amt,currencyCode:'INR'}]}});
+ orders.unshift({id,amt,n:list.length});save('orders',orders);cart={};sync();location.hash='success/'+id}
+
+/* ===== 6. PAGES ===== */
+const card=p=>`<div class="card"><a href="#product/${p.id}">${pic(p)}<b>${p.name}</b><br><small>★ ${p.rating}</small><br><span class="off">${Math.round(p.off)}% OFF</span><div><span class="price">${inr(p.price)}</span> <s>${inr(p.mrp)}</s></div></a><button onclick="add('${p.id}')">Add to cart</button></div>`;
+const grid=(title,list)=>`<h2>${title}</h2>${list.length?`<div class="grid">${list.map(card).join('')}</div>`:'<div class="box">Nothing here yet. <a class="btn" href="#home">Browse products</a></div>'}`;
+let shown=[],sort='';
+const sorted=l=>sort?[...l].sort((a,b)=>sort==='low'?a.price-b.price:sort==='high'?b.price-a.price:b.rating-a.rating):l;
+const listing=(t,l)=>`<select style="max-width:240px" aria-label="Sort" onchange="sort=this.value;render(false)">${[['','Sort: popular'],['low','Price: low to high'],['high','Price: high to low'],['rate','Top rated']].map(([v,n])=>`<option value="${v}" ${v===sort?'selected':''}>${n}</option>`).join('')}</select>${grid(t,sorted(l))}`;
+const pages={
+home:()=>`<section class="hero"><h1>Big deals, delivered to your door</h1><a class="btn" href="#category/smartphones">Shop mobiles</a></section>${grid('Deals of the day',[...P].sort((a,b)=>b.off-a.off).slice(0,10))}${grid('All products',P)}`,
+category:c=>listing(esc(nice(c)),shown=P.filter(p=>p.cat===c)),
+search:s=>listing('Results for "'+esc(s)+'"',P.filter(p=>(p.name+' '+p.cat+' '+p.brand).toLowerCase().includes(s.toLowerCase()))),
+product:id=>{const p=find(id);if(!p)return pages.home();return`<div class="two"><div class="box">${pic(p,p.big)}</div><div class="box stack"><h2>${p.name}</h2><small>${nice(p.cat)} | ★ ${p.rating}</small><div><span class="price">${inr(p.price)}</span> <s>${inr(p.mrp)}</s></div><p>${p.desc}</p><p>Brand: ${p.brand}</p><button onclick="add('${id}')">Add to cart</button><button class="alt" onclick="add('${id}',1)">Buy now</button><button onclick="like('${id}')">${wish.includes(id)?'Remove from wishlist':'Save to wishlist'}</button></div></div>${grid('Similar products',P.filter(x=>x.cat===p.cat&&x.id!==id).slice(0,5))}`},
+cart:()=>{const l=Object.entries(cart);if(!l.length)return grid('Your cart is empty',[]);return`<h2>Your cart</h2><div class="two"><div>${l.map(([id,n])=>{const p=find(id);return`<div class="box row"><span class="row"><img src="${p.img}" alt="" width="60"><b>${p.name}</b></span><span><button onclick="qty('${id}',-1)">−</button> ${n} <button onclick="qty('${id}',1)">+</button></span><b>${inr(p.price*n)}</b></div>`}).join('')}</div><div class="box stack"><div class="row"><b>Total</b><span class="price">${inr(total())}</span></div><a class="btn" href="#checkout">Checkout</a></div></div>`},
+login:()=>user?`<div class="box narrow stack"><h2>Signed in</h2><p>${esc(user.email)}</p><button onclick="logout()">Log out</button></div>`:`<form class="box narrow stack" onsubmit="login(event)"><h2>Login to SRCart</h2><input name="email" type="email" placeholder="Email" required><input type="password" placeholder="Password" minlength="4" required><button>Login</button><small>Demo login. Any email and 4+ character password works.</small></form>`,
+checkout:()=>!Object.keys(cart).length?pages.cart():!user?pages.login():`<h2>Checkout</h2><form class="box narrow stack" onsubmit="order(event)"><input placeholder="Full name" required><input placeholder="Phone (10 digits)" pattern="[0-9]{10}" required><input placeholder="Address" required><input placeholder="Pincode" pattern="[0-9]{6}" required><select name="pay" aria-label="Payment method"><option value="cash">Cash on delivery</option><option value="upi">UPI (demo)</option><option value="card">Card (demo)</option></select><div class="row"><b>Total</b><span class="price">${inr(total())}</span></div><button class="alt">Place order</button></form>`,
+success:id=>`<div class="box narrow stack"><h2>Order placed 🎉</h2><p>Order ID: ${esc(id)}</p><a class="btn" href="#home">Continue shopping</a></div>`,
+wishlist:()=>grid('Your wishlist',wish.map(find)),
+orders:()=>`<h2>Your orders</h2>${orders.map(o=>`<div class="box row"><b>${o.id}</b><span>${o.n} product(s)</span><b>${inr(o.amt)}</b></div>`).join('')||'<div class="box">No orders yet.</div>'}`
+};
+
+/* ===== 7. ROUTER + PAGE TRACKING ===== */
+function render(nav=true){
+ const [page,raw='']=(location.hash.slice(1)||'home').split('/');let arg='';try{arg=decodeURIComponent(raw)}catch{}
+ const name=Object.hasOwn(pages,page)?page:'home';
+ $('app').innerHTML=pages[name](arg);
+ if(!nav)return;
+ scrollTo(0,0);
+ track('web.webpagedetails.pageViews',{web:{webPageDetails:{name:'SRCart:'+name+(arg&&name==='category'?':'+arg:''),URL:location.href,pageViews:{value:1}}}});
+ if(name==='product'&&find(arg))commerce('productViews','productViews',[[arg,1]]);
+ if(name==='cart'&&Object.keys(cart).length)commerce('productListViews','productListViews',Object.entries(cart));
+ if(name==='checkout'&&user&&Object.keys(cart).length)commerce('checkouts','checkouts',Object.entries(cart));
+}
+addEventListener('hashchange',()=>P.length&&render());
+$('app').innerHTML='<div class="box">Loading products...</div>';
+/* Backup products: used if the online product list does not load */
+const art=e=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="68" font-size="50" text-anchor="middle">${e}</text></svg>`);
+const BACKUP={products:[['Galaxy Phone','smartphones','📱',200],['Budget Phone','smartphones','📱',110],['Work Laptop','laptops','💻',650],['Student Laptop','laptops','💻',420],['Wrist Watch','watches','⌚',60],['Sport Watch','watches','⌚',45],['Running Shoes','shoes','👟',40],['Casual Shoes','shoes','👟',30],['Headphones','accessories','🎧',35],['Backpack','accessories','🎒',25]].map(([title,category,e,price],i)=>({id:i+1,title,category,price,description:title+' (sample product)',thumbnail:art(e),images:[art(e)],discountPercentage:5+i,rating:4+(i%5)/10}))};
+function start(d){
+ P=d.products.map(x=>{const price=Math.round(x.price*85);return{id:'SR'+x.id,name:x.title,brand:x.brand||'SRCart Select',cat:x.category,desc:x.description,img:x.thumbnail,big:x.images[0]||x.thumbnail,price,off:x.discountPercentage,mrp:Math.round(price/(1-x.discountPercentage/100)),rating:x.rating.toFixed(1)}});
+ CATS=[...new Set(P.map(p=>p.cat))];
+ $('cats').innerHTML=CATS.map(c=>`<a href="#category/${c}">${nice(c)}</a>`).join('');
+ cart=Object.fromEntries(Object.entries(cart).filter(([id])=>find(id)));wish=wish.filter(find);
+ sync();render();
+}
+const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);
+fetch('https://dummyjson.com/products?limit=0',{signal:ctl.signal}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(()=>BACKUP).then(start);
+</script>
+</body>
+</html>
